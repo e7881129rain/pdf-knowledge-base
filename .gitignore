@@ -1,0 +1,20 @@
+# 虛擬環境與快取
+pdf-env/
+__pycache__/
+*.pyc
+
+# 資料與產出（不上傳）
+pdfs/
+knowledge.db
+images/
+data/
+logs/
+output/
+preview/
+keywords.txt
+
+# 打包產物
+build/
+dist/
+*.spec
+*.exe
