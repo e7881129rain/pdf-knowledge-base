@@ -5,9 +5,6 @@ PY = sys.executable
 
 STEPS = [
     [PY, "pdf_ingest.py"],
-    # 手動表：重跑匯入會清掉它，所以每次都要補回
-    [PY, "assets_db.py", "table", "21-ind-DASYURIDS", "11", "1",
-     "Table 21.1 Reproductive strategies", "data/table_21_1.csv"],
     [PY, "regression_check.py"],
 ]
 
