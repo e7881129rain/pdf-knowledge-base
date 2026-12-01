@@ -30,6 +30,7 @@ def export_document(conn, doc_id: int, out_dir: Path = OUTPUT_DIR) -> Path:
         "SELECT filename, doc_type FROM documents WHERE id = ?", (doc_id,)
     ).fetchone()
 
+
     lines = [
         "---",
         f"source: {filename}",
@@ -62,6 +63,7 @@ def export_document(conn, doc_id: int, out_dir: Path = OUTPUT_DIR) -> Path:
     if timgs:
         lines += ["## 表格（圖片）", ""]
         for page, table_no, title, path in timgs:
+
             lines += [
                 f"### 表 {table_no}（第 {page} 頁）", "",
                 f"![表 {table_no}]({_rel(path, out_dir)})", "",
@@ -94,4 +96,5 @@ def export_document(conn, doc_id: int, out_dir: Path = OUTPUT_DIR) -> Path:
 
     out_path = out_dir / f"{Path(filename).stem}.md"
     out_path.write_text("\n".join(lines), encoding="utf-8")
+
     return out_path
