@@ -73,6 +73,9 @@ def main() -> None:
         check(not missing_files, f"{name[:10]} 圖片檔案齊全（缺 {len(missing_files)} 個）")
 
         # 有圖說但未入庫的情況
+        if not (PDF_DIR / name).exists():
+            print(f"略過｜{name[:10]} 找不到原始 PDF，不做圖說比對")
+            continue
         pdf = pymupdf.open(PDF_DIR / name)
         gaps = []
         for page in pdf:
