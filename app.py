@@ -1,5 +1,6 @@
 import html
 import sqlite3
+import hashlib
 from datetime import datetime
 from pathlib import Path
 
@@ -79,31 +80,72 @@ with tab_search:
 # ---------- 上傳 ----------
 with tab_upload:
     files = st.file_uploader("選擇 PDF（可多選）", type="pdf", accept_multiple_files=True)
-    if files and st.button("開始匯入"):
+
+    if files:
+        # 以檔案內容的 SHA-256 比對資料庫，判斷是否已匯入
         conn = sqlite3.connect(DB_PATH)
-        pdf_ingest.init_db(conn)
-        total_files = len(files)
-        overall = st.progress(0, text="準備中…")
-
-        for i, f in enumerate(files, start=1):
-            path = PDF_DIR / f.name
-            path.write_bytes(f.getbuffer())
-
-            overall.progress((i - 1) / total_files, text=f"[{i}/{total_files}] 匯入文字：{f.name}")
-            pdf_ingest.import_pdf(conn, path)
-
-            page_bar = st.progress(0, text="抽取圖與表格…")
-
-            def on_page(done, total, name=f.name):
-                page_bar.progress(done / total, text=f"抽取圖與表格：{name}（第 {done}/{total} 頁）")
-
-            ingest_document(conn, path, progress=on_page)
-            page_bar.empty()
-            overall.progress(i / total_files, text=f"完成 {i}/{total_files}：{f.name}")
-
+        status = []  # (上傳檔案, 資料庫中的檔名 或 None)
+        for f in files:
+            h = hashlib.sha256(f.getbuffer()).hexdigest()
+            row = conn.execute("SELECT filename FROM documents WHERE file_hash = ?", (h,)).fetchone()
+            status.append((f, row[0] if row else None))
         conn.close()
-        st.success("匯入完成（文字、圖與表格都已處理）。")
-        st.rerun()
+
+        imported = [(f, name) for f, name in status if name]
+        new_files = [f for f, name in status if not name]
+
+        # 新檔名與既有檔案同名但內容不同，為避免覆蓋，跳過並提醒
+        clashes = [f.name for f in new_files if (PDF_DIR / f.name).exists()]
+        new_files = [f for f in new_files if f.name not in clashes]
+
+        if imported:
+            st.warning("以下文件已經匯入過（依檔案內容比對）：\n\n" + "\n".join(f"- {name}" for _, name in imported))
+        if clashes:
+            st.error("以下檔名已存在但內容不同，已略過（請先改名再上傳）：\n\n" + "\n".join(f"- {n}" for n in clashes))
+
+        redo = st.checkbox(
+            "重新抽取已匯入文件的圖與表（會覆蓋現有圖表，手動加入的表會消失）",
+            value=False,
+            disabled=not imported,
+        )
+
+        if st.button("開始匯入"):
+            # 待處理清單：(上傳檔案或 None, 資料庫檔名)
+            todo = [(f, None) for f in new_files]
+            if redo:
+                todo += [(f, name) for f, name in imported]
+
+            if not todo:
+                st.info("沒有需要處理的文件。")
+            else:
+                conn = sqlite3.connect(DB_PATH)
+                pdf_ingest.init_db(conn)
+                overall = st.progress(0, text="準備中…")
+
+                for i, (f, stored_name) in enumerate(todo, start=1):
+                    if stored_name is None:
+                        # 新文件：存檔、匯入文字
+                        path = PDF_DIR / f.name
+                        path.write_bytes(f.getbuffer())
+                        overall.progress((i - 1) / len(todo), text=f"[{i}/{len(todo)}] 匯入文字：{f.name}")
+                        pdf_ingest.import_pdf(conn, path)
+                        name = f.name
+                    else:
+                        # 已匯入文件：只重新抽取圖與表，使用資料庫中記錄的檔名
+                        path = PDF_DIR / stored_name
+                        name = stored_name
+
+                    page_bar = st.progress(0, text=f"抽取圖與表：{name}")
+
+                    def on_page(done, total, label=name):
+                        page_bar.progress(done / total, text=f"抽取圖與表：{label}（第 {done}/{total} 頁）")
+
+                    ingest_document(conn, path, progress=on_page)
+                    page_bar.empty()
+                    overall.progress(i / len(todo), text=f"完成 {i}/{len(todo)}：{name}")
+
+                conn.close()
+                st.success("處理完成。若有重新抽取，手動加入的表請再執行 run_all.py 或 assets_db.py 補回。")
 
 # ---------- 報告 ----------
 with tab_report:
