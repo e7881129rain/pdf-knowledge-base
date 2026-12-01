@@ -1,5 +1,6 @@
 import csv
 import re
+import json
 from pathlib import Path
 
 import pdfplumber
@@ -15,6 +16,7 @@ DPI = 250
 PAD = 8
 GAP = 60
 TEXT_MARGIN = 10
+MANUAL_TABLES_FILE = Path("manual_tables.json")
 
 FIG_RE = re.compile(r"^\s*(?:Fig\.|Figure)\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
 TABLE_RE = re.compile(r"^\s*Table\s+(\d+(?:\.\d+)?)", re.IGNORECASE)
@@ -54,15 +56,21 @@ def figure_region(page, cap):
     """圖說附近的圖形合併成一個範圍；找不到則回傳 None。"""
     page_rect = page.rect
     cands = []
+    #-----------欄位檢查------------------
     for r in graphic_rects(page):
         # 排除頁面外的殘留物件與整頁底圖
         if r.y1 < 0 or r.y0 > page_rect.height:
             continue
         if r.width > page_rect.width * 0.95 and r.height > page_rect.height * 0.95:
             continue
+        # 只取與圖說同一欄（水平範圍有重疊）的圖形
+        if r.x1 < cap.x0 - 10 or r.x0 > cap.x1 + 10:
+            continue
         # 垂直範圍在圖說上下 GAP 內即視為同一張圖
         if r.y1 >= cap.y0 - GAP and r.y0 <= cap.y1 + GAP:
             cands.append(r)
+      #-----------欄位檢查------------------
+              
     if not cands:
         return None
     region = cands[0]
@@ -71,7 +79,7 @@ def figure_region(page, cap):
     # 把相鄰的文字區塊（座標軸標籤等）納入
     for b in page.get_text("blocks"):
         br = pymupdf.Rect(b[:4])
-        if br.intersects(region) and not FIG_RE.match(b[4]):
+        if br.intersects(region) and not FIG_RE.match(b[4]) and len(b[4].strip()) < 200:
             region |= br
     return region + (-PAD, -PAD, PAD, PAD)
 
@@ -124,6 +132,35 @@ def has_rotated_text(page) -> bool:
             if abs(line["dir"][0]) < 0.9:
                 return True
     return False
+
+def apply_manual_tables(conn, doc_id: int, filename: str) -> int:
+    """依 manual_tables.json 把手動整理的表格寫入資料庫，回傳寫入的數量。"""
+    if not MANUAL_TABLES_FILE.exists():
+        return 0
+    items = json.loads(MANUAL_TABLES_FILE.read_text(encoding="utf-8"))
+    count = 0
+    for item in items:
+        if item["filename"] != filename:
+            continue
+        csv_path = Path(item["csv"])
+        if not csv_path.exists():
+            continue
+        with csv_path.open(encoding="utf-8-sig", newline="") as f:
+            rows = [r for r in csv.reader(f) if any(c.strip() for c in r)]
+        cur = conn.execute(
+            "INSERT INTO doc_tables (document_id, page_no, table_no, title, csv_path) VALUES (?, ?, ?, ?, ?)",
+            (doc_id, item["page"], item["table_no"], item["title"], str(csv_path)),
+        )
+        tid = cur.lastrowid
+        header = rows[0]
+        for r_no, r in enumerate(rows[1:], start=1):
+            for c_no, value in enumerate(r):
+                conn.execute(
+                    "INSERT INTO table_cells (table_id, row_no, col_no, header, value) VALUES (?, ?, ?, ?, ?)",
+                    (tid, r_no, c_no, header[c_no] if c_no < len(header) else "", value),
+                )
+        count += 1
+    return count
 
 def ingest_document(conn, pdf_path: Path, progress=None) -> None:
     conn.executescript(SCHEMA)
@@ -206,7 +243,8 @@ def ingest_document(conn, pdf_path: Path, progress=None) -> None:
                             (tid, r_no, c_no, header[c_no] if c_no < len(header) else "", value),
                         )
                 table_count += 1
-
+    
+    table_count += apply_manual_tables(conn, doc_id, pdf_path.name)
     conn.commit()
     log.append(f"圖 {fig_count} 個，表 {table_count} 個，表格圖片 {table_img_count} 個")
     with LOG_FILE.open("a", encoding="utf-8") as f:
