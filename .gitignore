@@ -1,0 +1,17 @@
+pdf-env/
+__pycache__/
+*.pyc
+pdfs/
+knowledge.db
+knowledge_backup.db
+images/
+data/*
+!data/table_21_1.csv
+logs/
+output/
+preview/
+keywords.txt
+build/
+dist/
+*.spec
+*.exe

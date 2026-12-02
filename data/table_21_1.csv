@@ -1,0 +1,7 @@
+OESTROUS PATTERN,NO. OF SEASONS PER MALE,DURATION OF BREEDING SEASON,SEASONALITY OF BREEDING,AGE OF SEXUAL MATURITY,TYPE OF STRATEGY,NO. OF SPECIES
+monoestrus,annual,restricted,seasonal,11 mo.,1,9
+,perennial,restricted,seasonal,11 mo.,2,7 or 8
+monoestrus or polyoestrus,perennial,restricted,seasonal,11 mo.,3,3 or 4
+polyoestrus,annual,extended,seasonal,8-11 mo.,4,4
+,,,,6 mo.,5,3
+,,,aseasonal,?,6,3
