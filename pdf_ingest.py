@@ -138,7 +138,7 @@ def import_pdf(conn: sqlite3.Connection, path: Path, doc_type: str = "其他") -
     kept, rejected = 0, 0
     with pymupdf.open(path) as pdf:
         for page in pdf:
-            for seq, paextend_captionra in enumerate(split_paragraphs(page_text(page)), start=1):
+            for seq, para in enumerate(split_paragraphs(page_text(page)), start=1):
                 r = readable_ratio(para)
                 if r >= MIN_PARA_READABLE:
                     cur = conn.execute(
