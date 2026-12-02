@@ -217,9 +217,14 @@ def ingest_document(conn, pdf_path: Path, progress=None) -> None:
                 if region is None:
                     log.append(f"第 {page_no} 頁 圖 {num}：找不到圖形範圍")
                     continue
+                
                 clip = (region + (-PAD, -PAD, PAD, PAD)) & page.rect
+                if clip.is_empty or clip.width < 5 or clip.height < 5:
+                    log.append(f"第 {page_no} 頁 圖 {num}：裁切範圍無效，已略過")
+                    continue
                 out = IMG_DIR / f"{stem}_fig{num.replace('.', '_')}_p{page_no:02d}.png"
                 page.get_pixmap(clip=clip, dpi=DPI).save(out)
+                
                 conn.execute(
                     "INSERT INTO doc_figures (document_id, page_no, fig_no, caption, image_path) VALUES (?, ?, ?, ?, ?)",
                     (doc_id, page_no, num, text[:300], str(out)),
@@ -235,9 +240,14 @@ def ingest_document(conn, pdf_path: Path, progress=None) -> None:
                 t for t in plumber.pages[page_no - 1].extract_tables() if has_content(t) and table_ok(t)
             ]
             if not tables:
-                region = table_region(page, table_rect)
+                
+                region = pymupdf.Rect(table_region(page, table_rect)) & page.rect
+                if region.is_empty or region.width < 5 or region.height < 5:
+                    log.append(f"第 {page_no} 頁 表 {table_no}：裁切範圍無效，已略過")
+                    continue
                 out = IMG_DIR / f"{stem}_table{table_no.replace('.', '_')}_p{page_no:02d}.png"
                 page.get_pixmap(clip=region, dpi=DPI).save(out)
+                
                 conn.execute(
                     "INSERT INTO doc_table_images (document_id, page_no, table_no, title, image_path) VALUES (?, ?, ?, ?, ?)",
                     (doc_id, page_no, table_no, title, str(out)),
