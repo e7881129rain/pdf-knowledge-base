@@ -138,7 +138,7 @@ def import_pdf(conn: sqlite3.Connection, path: Path, doc_type: str = "其他") -
     kept, rejected = 0, 0
     with pymupdf.open(path) as pdf:
         for page in pdf:
-            for seq, para in enumerate(split_paragraphs(page_text(page)), start=1):
+            for seq, paextend_captionra in enumerate(split_paragraphs(page_text(page)), start=1):
                 r = readable_ratio(para)
                 if r >= MIN_PARA_READABLE:
                     cur = conn.execute(
@@ -162,13 +162,7 @@ def import_pdf(conn: sqlite3.Connection, path: Path, doc_type: str = "其他") -
 
 
 DOC_TYPE_RULES = [
-    ("DASYURID", "分類與生態"),
-    ("Denisovans", "古人類論文"),
-    ("Medicine of Australian Mammals", "獸醫"),
-    ("LightGBM", "研究報告"),
-    ("三件式", "工具手冊"),
-    ("Python與AI", "課程講義"),
-    ("AI", "研究報告"),
+    ("Medicine of Australian Mammals", "獸醫")
 ]
 
 def guess_type(filename: str) -> str:
@@ -200,7 +194,6 @@ def main() -> None:
         for path in pdfs:
             import_pdf(conn, path, guess_type(path.name))
             ingest_document(conn, path)
-        retag_all(conn)
     print(f"資料庫位置：{DB_PATH.resolve()}")
 
 

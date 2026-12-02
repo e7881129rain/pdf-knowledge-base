@@ -15,6 +15,7 @@ from search import search, DB_PATH
 
 PDF_DIR = pdf_ingest.PDF_DIR
 KEYWORD_FILE = Path("keywords.txt")
+DOC_TYPES = sorted({t for _, t in pdf_ingest.DOC_TYPE_RULES} | {"其他"})
 PDF_DIR.mkdir(exist_ok=True)
 
 st.set_page_config(page_title="PDF 知識庫", layout="wide")
@@ -115,7 +116,11 @@ with tab_upload:
             value=False,
             disabled=not imported,
         )
-
+        
+        doc_type = st.selectbox("文件分類（新匯入的文件使用）", DOC_TYPES + ["自訂…"])
+        custom_type = st.text_input("自訂分類名稱", disabled=doc_type != "自訂…")
+        chosen_type = custom_type.strip() if doc_type == "自訂…" else doc_type
+        
         if st.button("開始匯入"):
             # 待處理清單：(上傳檔案或 None, 資料庫檔名)
             todo = [(f, None) for f in new_files]
@@ -135,7 +140,7 @@ with tab_upload:
                         path = PDF_DIR / f.name
                         path.write_bytes(f.getbuffer())
                         overall.progress((i - 1) / len(todo), text=f"[{i}/{len(todo)}] 匯入文字：{f.name}")
-                        pdf_ingest.import_pdf(conn, path)
+                        pdf_ingest.import_pdf(conn, path, chosen_type or "其他")
                         name = f.name
                     else:
                         # 已匯入文件：只重新抽取圖與表，使用資料庫中記錄的檔名
